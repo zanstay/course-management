@@ -1,0 +1,23 @@
+{
+  "name": "course-management-alpine-neon",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Course Management SPA using Alpine.js, Express, and Neon PostgreSQL",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.1",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  }
+}
