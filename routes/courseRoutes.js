@@ -4,56 +4,103 @@ import { SQL } from "../utils/db.js";
 const router = express.Router();
 
 router.get("/courses", async (req, res) => {
-    try {
-        const courses = await SQL`
-            SELECT course_id, title, dept_name, credits
-            FROM course
-            ORDER BY course_id;
-        `;
+  try {
+    const courses = await SQL`
+      SELECT cid, code, title, theory, lab
+      FROM course
+      ORDER BY cid
+      LIMIT 100
+    `;
 
-        res.status(200).json(courses);
-    } catch (error) {
-        console.error("GET /api/courses failed:", error);
-        res.status(500).json({ message: "Failed to fetch courses" });
-    }
+    res.json(courses);
+  } catch (error) {
+    console.error("GET /api/courses failed:", error);
+    res.status(500).json({ error: "Failed to fetch courses" });
+  }
 });
 
-router.get("/courses/:course_id", async (req, res) => {
-    try {
-        const { course_id } = req.params;
+router.get("/failure-analysis", async (req, res) => {
+  try {
+    const analysis = await SQL`
+      WITH student_course_totals AS (
+        SELECT
+          c.cid,
+          c.title,
+          m.regno,
+          SUM(m.marks) AS total_marks
+        FROM course c
+        JOIN recap r ON c.cid = r.cid
+        JOIN marks m ON r.rid = m.rid
+        GROUP BY c.cid, c.title, m.regno
+      )
+      SELECT
+        cid,
+        title,
+        COUNT(*) AS total_students,
+        COUNT(CASE WHEN total_marks < 50 THEN 1 END) AS failed_students,
+        ROUND(
+          (
+            COUNT(CASE WHEN total_marks < 50 THEN 1 END) * 100.0 / COUNT(*)
+          )::numeric,
+          2
+        ) AS failure_rate,
+        ROUND(AVG(total_marks)::numeric, 2) AS avg_marks
+      FROM student_course_totals
+      GROUP BY cid, title
+      ORDER BY failure_rate DESC
+      LIMIT 10
+    `;
 
-        const course = await SQL`
-            SELECT course_id, title, dept_name, credits
-            FROM course
-            WHERE course_id = ${course_id};
-        `;
-
-        res.status(200).json(course[0]);
-    } catch (error) {
-        console.error("GET /api/courses/:course_id failed:", error);
-        res.status(500).json({ message: "Failed to fetch course" });
-    }
+    res.json(analysis);
+  } catch (error) {
+    console.error("GET /api/failure-analysis failed:", error);
+    res.status(500).json({ error: "Failed to fetch failure analysis" });
+  }
 });
 
-router.post("/courses", async (req, res) => {
-    try {
-        const { course_id, title, dept_name, credits } = req.body;
+router.get("/courses/:id", async (req, res) => {
+  try {
+    const [course] = await SQL`
+      SELECT cid, code, title, theory, lab
+      FROM course
+      WHERE cid = ${Number(req.params.id)}
+    `;
 
-        const course = await SQL`
-            UPDATE course
-            SET
-                title = ${title},
-                dept_name = ${dept_name},
-                credits = ${credits}
-            WHERE course_id = ${course_id}
-            RETURNING course_id, title, dept_name, credits;
-        `;
-
-        res.status(200).json(course[0]);
-    } catch (error) {
-        console.error("POST /api/courses failed:", error);
-        res.status(500).json({ message: "Failed to update course" });
+    if (!course) {
+      return res.status(404).json({ error: "Course not found" });
     }
+
+    res.json(course);
+  } catch (error) {
+    console.error("GET /api/courses/:id failed:", error);
+    res.status(500).json({ error: "Failed to fetch course" });
+  }
+});
+
+router.post("/courses/:id", async (req, res) => {
+  const { code, title, theory, lab } = req.body;
+
+  try {
+    const [updatedCourse] = await SQL`
+      UPDATE course
+      SET 
+        code = ${code},
+        title = ${title},
+        theory = ${Number(theory)},
+        lab = ${Number(lab)}
+      WHERE cid = ${Number(req.params.id)}
+      RETURNING cid, code, title, theory, lab
+    `;
+
+    if (!updatedCourse) {
+      return res.status(404).json({ error: "Course not found" });
+    }
+
+    res.json(updatedCourse);
+  } catch (error) {
+    console.error("POST /api/courses/:id failed:", error);
+    res.status(500).json({ error: "Failed to update course" });
+  }
 });
 
 export default router;
